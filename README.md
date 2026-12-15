@@ -23,4 +23,6 @@ Giữ remote của Sites để triển khai qua Sites. GitHub lưu mã nguồn v
 
 ## Quản lý truy cập
 
-Bản Sites ban đầu dành cho chủ sở hữu xem và duyệt. Quyền quản trị được kiểm tra trên máy chủ cho từng yêu cầu. Nếu mở trang cho khách, chỉ tài khoản ChatGPT có email khớp với `ADMIN_EMAIL` có thể quản lý công trình.
+Trang giới thiệu trên GitHub Pages có tại https://dangkhanh720.github.io/HMTAutomation/. Sau mỗi lần đẩy lên nhánh `main` của kho HMTAutomation, GitHub Actions dựng và đưa trang khách hàng lên Pages. Có thể dựng bản tĩnh để kiểm tra bằng `npm run build:pages`.
+
+Trang khách hàng tải danh sách công trình đang hiển thị từ Sites. Trang Admin và ảnh đã tải qua Admin vẫn dùng Sites. Quyền quản trị được kiểm tra trên máy chủ cho từng yêu cầu. Chỉ tài khoản ChatGPT có email khớp với `ADMIN_EMAIL` có thể quản lý công trình.

@@ -22,6 +22,7 @@ function siteWorker(assets) {
     pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z"/><circle cx="12" cy="10" r="2"/>'
   };
   const maps = 'https://www.google.com/maps/place/HMT+Automation/data=!4m2!3m1!1s0x0:0x2195f581f9a4b21c';
+  const pagesOrigin = 'https://dangkhanh720.github.io';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const icon = name => `<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24">${icons[name]}</svg></span>`;
   const call = mode => `<a class="action ${mode}" href="tel:+84909927854">${icon('phone')}<span>Gọi ${phone}</span></a>`;
@@ -124,6 +125,12 @@ ${image?`<img class="admin-preview" src="${escape(image)}" alt="Ảnh hiện t�
     try {
       if(url.pathname==='/admin' || url.pathname.startsWith('/admin/'))return await handleAdmin(req,url,env);
       if(req.method!=='GET' && req.method!=='HEAD')return new Response(null,{status:405});
+      if(url.pathname==='/public-projects.json') {
+        const entries=(await list(env.DB)).filter(p=>p.published);
+        return Response.json(entries.map(({title,category,summary,image,alt})=>({title,category,summary,image,alt})),{
+          headers:{'Access-Control-Allow-Origin':pagesOrigin,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}
+        });
+      }
       if(url.pathname==='/') return homepage((await list(env.DB)).filter(p=>p.published));
       const asset=assets[url.pathname];
       if(asset) return new Response(Uint8Array.from(atob(asset[1]),c=>c.charCodeAt(0)),{headers:{'Content-Type':asset[0],'Cache-Control':'public,max-age=3600','X-Content-Type-Options':'nosniff'}});

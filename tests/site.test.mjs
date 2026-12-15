@@ -34,12 +34,16 @@ test('Trang công khai, xác thực, tạo/sửa và ẩn dự án', async () =>
     const saved = await env.DB.prepare('SELECT * FROM projects').first();
     assert.equal((await fetch(saved.image)).status,200);
     assert.ok((await (await fetch('/')).text()).includes('Dự án &lt;mới&gt;'));
+    const gallery = await fetch('/public-projects.json', {headers:{origin:'https://dangkhanh720.github.io'}});
+    assert.equal(gallery.headers.get('Access-Control-Allow-Origin'),'https://dangkhanh720.github.io');
+    assert.ok((await gallery.json()).some(item=>item.title==='Dự án <mới>' && !('id' in item)));
     form.delete('image');
     form.delete('published');
     form.set('title','Đã chỉnh sửa');
     assert.equal((await fetch('/admin/edit/'+saved.id,{ method:'POST', headers:{...auth,origin}, body:form })).status,303);
     assert.ok((await (await fetch('/admin',{headers:auth})).text()).includes('Đã chỉnh sửa'));
     assert.ok(!(await (await fetch('/')).text()).includes('Đã chỉnh sửa'));
+    assert.ok(!(await (await fetch('/public-projects.json')).json()).some(item=>item.title==='Đã chỉnh sửa'));
     assert.equal((await fetch(saved.image)).status,404);
     assert.equal((await fetch(saved.image,{headers:auth})).status,200);
   } finally {

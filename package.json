@@ -1,1 +1,1 @@
-{"name":"hmt-automation","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"build":"node scripts/build.mjs","dev":"node scripts/dev.mjs","test":"node tests/site.test.mjs"}}
+{"name":"hmt-automation","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"build":"node scripts/build.mjs","build:pages":"node scripts/build-pages.mjs","dev":"node scripts/dev.mjs","test":"node tests/site.test.mjs"}}
