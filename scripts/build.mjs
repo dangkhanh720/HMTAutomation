@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 const assets = Object.create(null);
 assets['/styles.css'] = ['text/css; charset=utf-8', (await readFile('public/styles.css')).toString('base64')];
+assets['/media/logo-hm.png'] = ['image/png', (await readFile('public/media/logo-hm.png')).toString('base64')];
 for (const name of await readdir('public/media')) {
   if (!name.endsWith('.jpg')) continue;
   assets['/media/' + name] = ['image/jpeg', (await readFile('public/media/' + name)).toString('base64')];

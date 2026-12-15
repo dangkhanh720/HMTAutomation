@@ -10,7 +10,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,
 .topbar,.brand,.nav,.action,.actions{display:flex;align-items:center}
 .topbar{min-height:70px;justify-content:space-between;gap:1.5rem}
 .brand{text-decoration:none;gap:.7rem;font-weight:780;letter-spacing:-.025em;white-space:nowrap;font-size:1.16rem}
-.monogram{display:grid;place-items:center;width:43px;height:43px;background:var(--navy);color:var(--mint);font-size:.83rem;letter-spacing:.03em;border-radius:7px;font-weight:850}
+.monogram{display:block;width:43px;height:43px;flex:none;object-fit:contain}
 .nav{gap:1.6rem;font-weight:650;font-size:.94rem}
 .nav a,.footer a{text-decoration:none}
 .nav a:hover,.footer a:hover{text-decoration:underline}
