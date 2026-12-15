@@ -22,15 +22,14 @@ if (!markup.includes('CÔNG TY TỰ ĐỘNG HÓA HMT') || !markup.includes('href
   throw new Error('Invalid GitHub Pages asset or navigation paths.');
 }
 
-// Render only the anonymous sign-in screen. The hosted worker owns authentication and project edits.
-const adminResponse = await worker.fetch(new Request(new URL('/admin', site)), {});
-if (adminResponse.status !== 401) throw new Error('Expected the anonymous Admin sign-in screen.');
-const hostedSignIn = new URL('/signin-with-chatgpt?return_to=%2Fadmin', site);
-const adminMarkup = rebaseLinks(await adminResponse.text(), '../')
-  .replace('href="/signin-with-chatgpt?return_to=%2Fadmin"', `href="${hostedSignIn.href}"`);
-if (!adminMarkup.includes(`href="${hostedSignIn.href}"`) || /(?:src|href)="\/(?!\/)/.test(adminMarkup)) {
-  throw new Error('Invalid GitHub Pages Admin sign-in link or asset paths.');
-}
+const hostedAdmin = new URL('/admin', site);
+const adminMarkup = `<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Đăng nhập Admin | CÔNG TY TỰ ĐỘNG HÓA HMT</title>
+<link rel="stylesheet" href="../styles.css"><link rel="icon" href="../media/logo-hm.png"></head>
+<body><header class="top"><div class="wrap topbar"><a class="brand" href="../"><img class="monogram" src="../media/logo-hm.png" alt="" width="43" height="43"><span>CÔNG TY TỰ ĐỘNG HÓA HMT</span></a></div></header>
+<main class="wrap admin-shell"><h1>Đăng nhập Admin</h1><p>Dùng tài khoản Admin để thêm và chỉnh sửa công trình.</p>
+<div class="actions"><a class="action dark" href="${hostedAdmin}">Mở trang đăng nhập</a><a class="action light" href="../">Về trang chủ</a></div></main></body></html>`;
 
 await mkdir('dist/pages/admin', {recursive: true});
 await cp('public/media', 'dist/pages/media', {recursive: true});

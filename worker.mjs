@@ -48,15 +48,118 @@ function siteWorker(assets) {
 </main>`);
   }
   const adminPage = (heading, body, status=200) => page(`${heading} | CÔNG TY TỰ ĐỘNG HÓA HMT`,`<main id="main" class="wrap admin-shell"><h1>${heading}</h1>${body}</main>`,status,true);
-  const adminUser = (req,env) => {
+  const setupOwner = (req,env) => {
     const email = req.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
     const id = req.headers.get('oai-authenticated-user-id');
     return Boolean(id && email && env.ADMIN_EMAIL && email === env.ADMIN_EMAIL.trim().toLowerCase());
   };
   const failure = text => new Response(text,{status:404,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-  const signIn = '/signin-with-chatgpt?return_to=%2Fadmin';
+  const sessionCookie = '__Host-hmt-admin';
+  const sessionSeconds = 8 * 60 * 60;
+  const encoder = new TextEncoder();
+  const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  const digest = async value => hex(await crypto.subtle.digest('SHA-256', encoder.encode(value)));
+  const credential = env => env.DB.prepare('SELECT salt, password_hash FROM admin_credential WHERE id=1').first();
+  const noStore = (status, message) => new Response(message, {status, headers:{'Cache-Control':'no-store'}});
+
+  async function passwordHash(password, salt) {
+    const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', iterations:600_000, salt:encoder.encode(salt)}, key, 256));
+  }
+
+  function matchesHash(actual, expected) {
+    let difference = 0;
+    for (let i = 0; i < actual.length; i++) difference |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
+    return difference === 0;
+  }
+
+  async function sessionHash(req) {
+    const cookie = req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-hmt-admin=([a-f0-9]{64})(?:;|$)/);
+    return cookie ? digest(cookie[1]) : null;
+  }
+
+  async function adminUser(req, env) {
+    const hash = await sessionHash(req);
+    return Boolean(hash && await env.DB.prepare('SELECT token_hash FROM admin_sessions WHERE token_hash=? AND expires_at>?').bind(hash, Date.now()).first());
+  }
+
+  function redirectAdmin(location, token = '', age = 0) {
+    return new Response(null, {status:303, headers:{Location:location, 'Cache-Control':'no-store',
+      'Set-Cookie':`${sessionCookie}=${token}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Lax`}});
+  }
+
+  async function startSession(env, location) {
+    const now = Date.now();
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+    await env.DB.prepare('DELETE FROM admin_sessions WHERE expires_at<=?').bind(now).run();
+    await env.DB.prepare('INSERT INTO admin_sessions (token_hash,expires_at) VALUES (?,?)').bind(await digest(token), now + sessionSeconds * 1000).run();
+    return redirectAdmin(location, token, sessionSeconds);
+  }
+
+  function loginPage(enabled, error = '', status = 401) {
+    return adminPage('Đăng nhập Admin', `${error ? `<p class="notice error" role="alert">${escape(error)}</p>` : ''}${enabled ? `<form class="form" action="/admin/login" method="post">
+<label>Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" value="Admin" required maxlength="32"></label>
+<label>Mật khẩu<input type="password" name="password" autocomplete="current-password" minlength="15" maxlength="256" required></label>
+<div class="actions"><button class="action dark" type="submit">Đăng nhập</button></div></form>` : '<p>Chủ website cần đặt mật khẩu trước khi sử dụng tài khoản Admin.</p><div class="actions"><a class="action dark" href="/admin/setup">Đặt mật khẩu lần đầu</a></div>'}`, status);
+  }
+
+  function setupPage(error = '', status = 200) {
+    return adminPage('Đặt mật khẩu Admin', `<p>Tên đăng nhập là <strong>Admin</strong>.</p>${error ? `<p class="notice error" role="alert">${escape(error)}</p>` : ''}<form class="form" action="/admin/setup" method="post">
+<label>Mật khẩu mới<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required><small>Dùng ít nhất 15 ký tự.</small></label>
+<label>Nhập lại mật khẩu<input type="password" name="confirm" autocomplete="new-password" minlength="15" maxlength="256" required></label>
+<div class="actions"><button class="action dark" type="submit">Lưu mật khẩu</button></div></form>`, status);
+  }
+
+  async function handleAuth(req, url, env) {
+    if (req.method !== 'GET' && req.method !== 'POST') return noStore(405, 'Phương thức không được hỗ trợ.');
+    if (req.method === 'POST' && req.headers.get('Origin') !== url.origin) return noStore(403, 'Yêu cầu không hợp lệ.');
+    if (url.pathname === '/admin/logout') {
+      if (req.method !== 'POST') return noStore(405, 'Phương thức không được hỗ trợ.');
+      const hash = await sessionHash(req);
+      if (hash) await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash=?').bind(hash).run();
+      return redirectAdmin('/admin');
+    }
+
+    const stored = await credential(env);
+    const setup = url.pathname === '/admin/setup';
+    if (setup && stored) return noStore(404, 'Không tìm thấy trang.');
+    if (setup && !setupOwner(req, env)) {
+      if (req.method !== 'GET' || req.headers.has('oai-authenticated-user-id')) return noStore(403, 'Chỉ chủ website được đặt mật khẩu lần đầu.');
+      return adminPage('Xác nhận chủ website', '<p>Xác nhận tài khoản chủ website để đặt mật khẩu lần đầu.</p><div class="actions"><a class="action dark" href="/signin-with-chatgpt?return_to=%2Fadmin%2Fsetup" target="_top">Xác nhận chủ website</a></div>', 401);
+    }
+    if (req.method === 'GET') return setup ? setupPage() : loginPage(Boolean(stored));
+    if (!setup && !stored) return loginPage(false);
+    if (Number(req.headers.get('Content-Length')) > 4096) return noStore(413, 'Biểu mẫu quá lớn.');
+    let fields;
+    try { fields = await req.formData(); } catch { return noStore(400, 'Biểu mẫu không hợp lệ.'); }
+    const password = fields.get('password');
+    if (typeof password !== 'string' || [...password].length < 15 || password.length > 256) {
+      return setup ? setupPage('Mật khẩu cần ít nhất 15 ký tự.', 400) : loginPage(true, 'Tên đăng nhập hoặc mật khẩu không đúng.');
+    }
+
+    if (setup) {
+      if (password !== fields.get('confirm')) return setupPage('Hai mật khẩu chưa khớp.', 400);
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const created = await env.DB.prepare('INSERT INTO admin_credential (id,salt,password_hash) VALUES (1,?,?) ON CONFLICT DO NOTHING RETURNING id')
+        .bind(salt, await passwordHash(password, salt)).first();
+      return created ? startSession(env, '/admin') : noStore(409, 'Mật khẩu Admin đã được thiết lập.');
+    }
+
+    const now = Date.now();
+    const window = 15 * 60 * 1000;
+    const bucket = await digest(`${req.headers.get('CF-Connecting-IP') || 'unknown'}:${Math.floor(now / window)}`);
+    await env.DB.prepare('DELETE FROM admin_login_attempts WHERE expires_at<=?').bind(now).run();
+    const attempt = await env.DB.prepare('INSERT INTO admin_login_attempts (bucket,expires_at,attempts) VALUES (?,?,1) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 WHERE attempts<8 RETURNING attempts')
+      .bind(bucket, (Math.floor(now / window) + 1) * window).first();
+    if (!attempt) return loginPage(true, 'Anh đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau.', 429);
+
+    const actual = await passwordHash(password, stored.salt);
+    if (fields.get('username') !== 'Admin' || !matchesHash(actual, stored.password_hash)) return loginPage(true, 'Tên đăng nhập hoặc mật khẩu không đúng.');
+    await env.DB.prepare('DELETE FROM admin_login_attempts WHERE bucket=?').bind(bucket).run();
+    return startSession(env, '/admin');
+  }
   function adminList(entries, saved) {
-    return adminPage('Quản lý công trình',`${saved?'<p class="notice" role="status">Đã lưu công trình.</p>':''}<p>Thêm ảnh và mô tả, hoặc chỉnh lại thứ tự hiển thị trên trang khách hàng.</p><div class="actions"><a class="action dark" href="/admin/new">Thêm công trình</a><a class="action light" href="/#cong-trinh">Xem trang khách hàng</a></div><div class="admin-list">${entries.map(p=>`<article class="admin-row"><img src="${escape(p.image)}" alt="" width="72" height="56"><div><strong>${escape(p.title)}</strong><small>${escape(p.category)} · ${p.published?'Đang hiển thị':'Bản nháp'} · Thứ tự ${p.position}</small></div><a class="action light" href="/admin/edit/${encodeURIComponent(p.id)}" aria-label="Chỉnh sửa ${escape(p.title)}">Chỉnh sửa</a></article>`).join('')}</div>`);
+    return adminPage('Quản lý công trình',`${saved?'<p class="notice" role="status">Đã lưu công trình.</p>':''}<p>Thêm ảnh và mô tả, hoặc chỉnh lại thứ tự hiển thị trên trang khách hàng.</p><div class="actions"><a class="action dark" href="/admin/new">Thêm công trình</a><a class="action light" href="/#cong-trinh">Xem trang khách hàng</a><form method="post" action="/admin/logout"><button class="action light" type="submit">Đăng xuất</button></form></div><div class="admin-list">${entries.map(p=>`<article class="admin-row"><img src="${escape(p.image)}" alt="" width="72" height="56"><div><strong>${escape(p.title)}</strong><small>${escape(p.category)} · ${p.published?'Đang hiển thị':'Bản nháp'} · Thứ tự ${p.position}</small></div><a class="action light" href="/admin/edit/${encodeURIComponent(p.id)}" aria-label="Chỉnh sửa ${escape(p.title)}">Chỉnh sửa</a></article>`).join('')}</div>`);
   }
   function form(item, existing, error = '', image = '') {
     return adminPage(existing?'Chỉnh sửa công trình':'Thêm công trình',`<p><a href="/admin">Quay về danh sách</a></p>${error?`<p class="notice error" role="alert">${escape(error)}</p>`:''}
@@ -78,10 +181,10 @@ ${image?`<img class="admin-preview" src="${escape(image)}" alt="Ảnh hiện t�
     return null;
   }
   async function handleAdmin(req,url,env) {
-    if (!adminUser(req,env)) {
-      const isLoggedIn = req.headers.has('oai-authenticated-user-id');
-      if(req.method !== 'GET') return new Response('Không có quyền quản trị.',{status:403});
-      return adminPage('Quản trị HMT',isLoggedIn?'<p>Tài khoản này chưa có quyền quản trị website.</p>':`<p>Đăng nhập bằng tài khoản ChatGPT được chỉ định làm Admin.</p><a class="action dark" href="${signIn}" target="_top">Đăng nhập ChatGPT</a>`,isLoggedIn?403:401);
+    if (['/admin/login', '/admin/logout', '/admin/setup'].includes(url.pathname)) return handleAuth(req, url, env);
+    if (!await adminUser(req,env)) {
+      if (req.method !== 'GET') return noStore(403, 'Không có quyền quản trị.');
+      return loginPage(Boolean(await credential(env)));
     }
     if (url.pathname === '/admin' && req.method==='GET') return adminList(await list(env.DB),url.searchParams.get('saved')==='1');
     const edit = /^\/admin\/edit\/([a-z0-9-]{1,64})$/.exec(url.pathname);
@@ -137,7 +240,7 @@ ${image?`<img class="admin-preview" src="${escape(image)}" alt="Ảnh hiện t�
       const uploaded=/^\/uploads\/([a-f0-9-]{36}\.(?:jpg|png|webp))$/.exec(url.pathname);
       if(uploaded) {
         const visible=await env.DB.prepare('SELECT id FROM projects WHERE image=? AND published=1 LIMIT 1').bind(url.pathname).first();
-        if(!visible&&!adminUser(req,env))return failure('Không tìm thấy ảnh.');
+        if (!visible && !await adminUser(req,env)) return failure('Không tìm thấy ảnh.');
         const file=await env.MEDIA.get(uploaded[1]);
         if(!file)return failure('Không tìm thấy ảnh.');
         return new Response(file.body,{headers:{'Content-Type':file.httpMetadata.contentType,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});

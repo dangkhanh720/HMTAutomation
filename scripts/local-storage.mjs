@@ -7,6 +7,7 @@ export async function localBindings(folder) {
   await mkdir(mediaDir, { recursive: true });
   const sqlite = new DatabaseSync(join(folder, 'projects.sqlite'));
   sqlite.exec(await readFile('drizzle/0000_projects.sql', 'utf8'));
+  sqlite.exec(await readFile('drizzle/0001_admin.sql', 'utf8'));
   const DB = {
     prepare(sql) {
       const statement = sqlite.prepare(sql);

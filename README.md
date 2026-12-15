@@ -8,7 +8,7 @@ Website một trang giới thiệu dịch vụ và công trình thực tế. Tra
 
 ## Chạy thử trên máy
 
-Cài Node.js 22.13 trở lên rồi chạy `npm run dev` tại thư mục này. Mở **http://127.0.0.1:4173** hoặc **http://127.0.0.1:4173/admin**. Bản chạy thử chỉ lắng nghe trên máy này và tự nhận người dùng cục bộ là Admin. Dữ liệu thử lưu trong `.data/` và độc lập với Site đã triển khai.
+Cài Node.js 22.13 trở lên rồi chạy `npm run dev` tại thư mục này. Mở **http://127.0.0.1:4173/admin** để đặt mật khẩu thử và đăng nhập. Bản chạy thử chỉ lắng nghe trên máy này và mô phỏng quyền chủ website khi đặt mật khẩu lần đầu. Dữ liệu thử lưu trong `.data/`.
 
 Chạy `npm test` để kiểm tra trang công khai, quyền quản trị, đăng ảnh, tạo và chỉnh sửa công trình.
 
@@ -25,4 +25,4 @@ Giữ remote của Sites để triển khai qua Sites. GitHub lưu mã nguồn v
 
 Trang giới thiệu trên GitHub Pages có tại https://dangkhanh720.github.io/HMTAutomation/. Sau mỗi lần đẩy lên nhánh `main` của kho HMTAutomation, GitHub Actions dựng và đưa trang khách hàng lên Pages. Có thể dựng bản tĩnh để kiểm tra bằng `npm run build:pages`.
 
-Trang khách hàng tải danh sách công trình đang hiển thị từ Sites. Trang Admin và ảnh đã tải qua Admin vẫn dùng Sites. Quyền quản trị được kiểm tra trên máy chủ cho từng yêu cầu. Chỉ tài khoản ChatGPT có email khớp với `ADMIN_EMAIL` có thể quản lý công trình.
+Trang khách hàng tải danh sách công trình đang hiển thị từ Sites. Trang Admin và ảnh đã tải qua Admin vẫn dùng Sites. Trong lần thiết lập đầu tiên, chủ website xác nhận tài khoản có email khớp với `ADMIN_EMAIL` để tự đặt mật khẩu. Các lần tiếp theo dùng tên đăng nhập `Admin` và mật khẩu đã đặt. Máy chủ kiểm tra phiên đăng nhập cho từng thao tác quản trị.

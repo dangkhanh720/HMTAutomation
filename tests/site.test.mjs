@@ -8,7 +8,8 @@ import { localBindings } from '../scripts/local-storage.mjs';
 
 const { default: site } = await import('../dist/server/index.js');
 const origin = 'https://hmt.test';
-const auth = { 'oai-authenticated-user-id': 'owner', 'oai-authenticated-user-email': 'admin@hmt.local' };
+const owner = { 'oai-authenticated-user-id': 'owner', 'oai-authenticated-user-email': 'admin@hmt.local' };
+const password = 'Mật khẩu kiểm thử riêng cho HMT';
 
 test('Trang công khai, xác thực, tạo/sửa và ẩn dự án', async () => {
   const workspace = await mkdtemp(join(tmpdir(), 'hmt-check-'));
@@ -21,8 +22,23 @@ test('Trang công khai, xác thực, tạo/sửa và ẩn dự án', async () =>
     for (const term of ['tel:+84909927854', 'zalo.me/0909927854', 'Lập trình SCADA', 'Delta AS228T']) assert.ok(pageText.includes(term));
     for (const path of ['/styles.css','/media/tu-dieu-khien.jpg','/media/plc-delta.jpg','/media/hmi-siemens.jpg','/media/tu-siemens.jpg']) assert.equal((await fetch(path)).status, 200);
     assert.equal((await fetch('/admin')).status, 401);
-    assert.equal((await fetch('/admin', { headers: { ...auth, 'oai-authenticated-user-email': 'guest@example.com' } })).status, 403);
-    assert.equal((await fetch('/admin', { headers: auth })).status, 200);
+    assert.equal((await fetch('/admin', {headers: owner})).status, 401);
+    const setup = new URLSearchParams({password, confirm:password});
+    assert.equal((await fetch('/admin/setup', {method:'POST', headers:{origin}, body:setup})).status, 403);
+    assert.equal((await fetch('/admin/setup', {method:'POST', headers:{...owner, origin:'https://khac.test'}, body:setup})).status, 403);
+    assert.equal((await fetch('/admin/setup', {method:'POST', headers:{...owner, origin}, body:setup})).status, 303);
+    assert.equal((await fetch('/admin/setup', {headers:owner})).status, 404);
+    const stored = await env.DB.prepare('SELECT password_hash FROM admin_credential').first();
+    assert.match(stored.password_hash, /^[a-f0-9]{64}$/);
+    const login = body => fetch('/admin/login', {method:'POST', headers:{origin}, body:new URLSearchParams(body)});
+    assert.equal((await login({username:'Admin', password:'Mật khẩu sai để kiểm thử'})).status, 401);
+    const signedIn = await login({username:'Admin', password});
+    assert.equal(signedIn.status, 303);
+    assert.equal(signedIn.headers.get('location'), '/admin');
+    const cookie = signedIn.headers.get('set-cookie');
+    assert.match(cookie, /^__Host-hmt-admin=[a-f0-9]{64}; Path=\/; Max-Age=28800; Secure; HttpOnly; SameSite=Lax$/);
+    const auth = {cookie:cookie.split(';')[0]};
+    assert.equal((await fetch('/admin', {headers:auth})).status, 200);
 
     const form = new FormData();
     for (const [key, value] of Object.entries({title:'Dự án <mới>',category:'Lập trình HMI',summary:'Chi tiết kiểm thử.',alt:'Ảnh mẫu',position:'1',published:'on'})) form.set(key,value);
@@ -46,6 +62,8 @@ test('Trang công khai, xác thực, tạo/sửa và ẩn dự án', async () =>
     assert.ok(!(await (await fetch('/public-projects.json')).json()).some(item=>item.title==='Đã chỉnh sửa'));
     assert.equal((await fetch(saved.image)).status,404);
     assert.equal((await fetch(saved.image,{headers:auth})).status,200);
+    assert.equal((await fetch('/admin/logout',{method:'POST', headers:{...auth, origin}})).status,303);
+    assert.equal((await fetch('/admin',{headers:auth})).status,401);
   } finally {
     env.close();
     await rm(workspace,{recursive:true,force:true});
