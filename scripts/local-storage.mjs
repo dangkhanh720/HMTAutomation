@@ -32,5 +32,5 @@ export async function localBindings(folder) {
     },
     async delete(key) { await rm(join(mediaDir, key), { force: true }); }
   };
-  return { DB, MEDIA, ADMIN_EMAIL: 'admin@hmt.local', close: () => sqlite.close() };
+  return { DB, MEDIA, ADMIN_EMAIL: 'admin@hmt.local', ADMIN_PASSWORD_PEPPER: 'local-development-only', close: () => sqlite.close() };
 }

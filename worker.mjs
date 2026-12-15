@@ -62,9 +62,13 @@ function siteWorker(assets) {
   const credential = env => env.DB.prepare('SELECT salt, password_hash FROM admin_credential WHERE id=1').first();
   const noStore = (status, message) => new Response(message, {status, headers:{'Cache-Control':'no-store'}});
 
-  async function passwordHash(password, salt) {
-    const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-    return hex(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', iterations:600_000, salt:encoder.encode(salt)}, key, 256));
+  async function passwordHash(password, salt, pepper) {
+    if (!pepper) throw new Error('Admin password secret is missing.');
+    const secret = await crypto.subtle.importKey('raw', encoder.encode(pepper), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+    const input = await crypto.subtle.sign('HMAC', secret, encoder.encode(password));
+    const key = await crypto.subtle.importKey('raw', input, 'PBKDF2', false, ['deriveBits']);
+    // Cloudflare Workers limits each PBKDF2 operation to 100,000 iterations.
+    return hex(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', iterations:100_000, salt:encoder.encode(salt)}, key, 256));
   }
 
   function matchesHash(actual, expected) {
@@ -141,7 +145,7 @@ function siteWorker(assets) {
       if (password !== fields.get('confirm')) return setupPage('Hai mật khẩu chưa khớp.', 400);
       const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
       const created = await env.DB.prepare('INSERT INTO admin_credential (id,salt,password_hash) VALUES (1,?,?) ON CONFLICT DO NOTHING RETURNING id')
-        .bind(salt, await passwordHash(password, salt)).first();
+        .bind(salt, await passwordHash(password, salt, env.ADMIN_PASSWORD_PEPPER)).first();
       return created ? startSession(env, '/admin') : noStore(409, 'Mật khẩu Admin đã được thiết lập.');
     }
 
@@ -153,7 +157,7 @@ function siteWorker(assets) {
       .bind(bucket, (Math.floor(now / window) + 1) * window).first();
     if (!attempt) return loginPage(true, 'Anh đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau.', 429);
 
-    const actual = await passwordHash(password, stored.salt);
+    const actual = await passwordHash(password, stored.salt, env.ADMIN_PASSWORD_PEPPER);
     if (fields.get('username') !== 'Admin' || !matchesHash(actual, stored.password_hash)) return loginPage(true, 'Tên đăng nhập hoặc mật khẩu không đúng.');
     await env.DB.prepare('DELETE FROM admin_login_attempts WHERE bucket=?').bind(bucket).run();
     return startSession(env, '/admin');
