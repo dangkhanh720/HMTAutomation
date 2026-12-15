@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  image TEXT NOT NULL,
+  alt TEXT NOT NULL,
+  published INTEGER NOT NULL DEFAULT 1 CHECK(published IN (0,1)),
+  position INTEGER NOT NULL DEFAULT 0
+);
