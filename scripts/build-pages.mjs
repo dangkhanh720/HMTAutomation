@@ -16,6 +16,7 @@ const rebaseLinks = (html, root) => html
 const response = await worker.fetch(new Request(site), {DB: emptyProjectStore});
 if (!response.ok) throw new Error('Unable to render the public page.');
 const markup = rebaseLinks(await response.text(), './')
+  .replaceAll('href="/cong-trinh/', `href="${site.origin}/cong-trinh/`)
   .replace('</head>', '<link rel="canonical" href="' + pages + '"><meta name="hmt-project-source" content="' + new URL('/public-projects.json', site) + '"><script type="module" src="./pages-projects.js"></script></head>');
 
 if (!markup.includes('CÔNG TY TỰ ĐỘNG HÓA HMT') || !markup.includes('href="./styles.css"') || !markup.includes('href="./admin/"') || /(?:src|href)="\/(?!\/)/.test(markup)) {

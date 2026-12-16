@@ -3,11 +3,15 @@ const gallery = document.querySelector('#cong-trinh .projects');
 
 function projectCard(project, endpoint) {
   if (!project || typeof project.image !== 'string' || !/^\/(media|uploads)\/[a-z0-9.-]+$/i.test(project.image)) return null;
+  if (typeof project.url !== 'string' || !/^\/cong-trinh\/[a-z0-9-]{1,64}$/.test(project.url)) return null;
   for (const field of ['title', 'category', 'summary', 'alt']) {
     if (typeof project[field] !== 'string') return null;
   }
   const article = document.createElement('article');
   article.className = 'project';
+  const link = document.createElement('a');
+  link.className = 'project-link';
+  link.href = new URL(project.url, endpoint).href;
 
   const photo = document.createElement('img');
   photo.src = new URL(project.image, endpoint).href;
@@ -26,8 +30,12 @@ function projectCard(project, endpoint) {
   title.textContent = project.title;
   const summary = document.createElement('p');
   summary.textContent = project.summary;
-  caption.append(category, title, summary);
-  article.append(photo, caption);
+  const more = document.createElement('span');
+  more.className = 'project-more';
+  more.textContent = 'Xem chi tiết';
+  caption.append(category, title, summary, more);
+  link.append(photo, caption);
+  article.append(link);
   return article;
 }
 

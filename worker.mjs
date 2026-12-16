@@ -6,6 +6,11 @@ function siteWorker(assets) {
     {id:'plc-delta',title:'Cụm điều khiển PLC Delta AS228T',category:categories[1],summary:'Ảnh cận PLC Delta và các mô-đun mở rộng, với từng nhóm dây tín hiệu được đánh dấu.',image:'/media/plc-delta.jpg',alt:'PLC Delta AS228T và các mô-đun điều khiển trong tủ',published:1,position:2},
     {id:'hmi-siemens',title:'Giao diện vận hành bơm Siemens HMI',category:categories[2],summary:'Màn hình hiển thị trạng thái bơm, chế độ vận hành và thông số điều khiển tại chỗ.',image:'/media/hmi-siemens.jpg',alt:'Màn hình Siemens SIMATIC HMI hiển thị trạng thái bơm',published:1,position:3}
   ];
+  const sampleDetails = {
+    'tu-bom':'Tủ có hai biến tần FRECON, các thiết bị đóng cắt và dãy cầu đấu tín hiệu. Ảnh cho thấy dây được đánh dấu ở đầu nối để đối chiếu khi kiểm tra tủ.',
+    'plc-delta':'Bộ điều khiển Delta AS228T được lắp cùng các mô-đun mở rộng. Ảnh cận cảnh cho thấy cổng Ethernet và các nhóm dây tín hiệu đi vào cụm điều khiển.',
+    'hmi-siemens':'Màn hình Siemens SIMATIC HMI hiển thị trạng thái của hai bơm, tần số biến tần và thời gian vận hành. Giao diện có các mục điều khiển bằng tay và cài đặt chế độ tự động.'
+  };
   const services = [
     ['Sửa chữa tủ điện', 'Kiểm tra lỗi tủ điều khiển, khoanh vùng sự cố và đề xuất phương án xử lý tại công trình.', 'panel'],
     ['Lập trình PLC', 'Viết mới hoặc chỉnh sửa chương trình điều khiển theo trình tự vận hành của máy.', 'chip'],
@@ -31,7 +36,7 @@ function siteWorker(assets) {
   const footer = `<footer class="footer"><div class="wrap footer-row"><small>CÔNG TY TỰ ĐỘNG HÓA HMT · Tự động hóa công nghiệp</small><small><a href="${maps}" target="_blank" rel="noopener noreferrer">Google Maps</a> · <a href="/admin">Quản trị</a></small></div></footer>`;
   const page = (title, body, status = 200, admin = false) => new Response(`<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title><meta name="description" content="CÔNG TY TỰ ĐỘNG HÓA HMT sửa chữa tủ điện công nghiệp và lập trình PLC, HMI, SCADA. Liên hệ 0909 927 854.">${admin ? '<meta name="robots" content="noindex,nofollow">' : ''}<link rel="icon" type="image/png" href="/media/logo-hm.png"><link rel="stylesheet" href="/styles.css"></head><body>${header}${body}${footer}</body></html>`,
-    {status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':admin?'private, no-store':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'"}});
+    {status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':admin?'private, no-store':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'self'"}});
 
   async function list(db) {
     const {results} = await db.prepare('SELECT * FROM projects').all();
@@ -39,11 +44,39 @@ function siteWorker(assets) {
     for (const stored of results) merged.set(stored.id,stored);
     return [...merged.values()].sort((a,b)=>a.position-b.position || a.title.localeCompare(b.title,'vi'));
   }
+
+  async function findProject(db, id) {
+    return await db.prepare('SELECT * FROM projects WHERE id=?').bind(id).first() ?? projects.find(project => project.id === id);
+  }
+
+  async function projectExtras(db, id) {
+    const [details, media] = await Promise.all([
+      db.prepare('SELECT description FROM project_details WHERE project_id=?').bind(id).first(),
+      db.prepare('SELECT media_key, kind FROM project_media WHERE project_id=? ORDER BY added_at, media_key').bind(id).all()
+    ]);
+    return { description: details?.description ?? sampleDetails[id] ?? '', media: media.results };
+  }
+
+  function mediaItem(item, label) {
+    const url = '/uploads/' + encodeURIComponent(item.media_key);
+    return item.kind === 'video'
+      ? `<video controls playsinline preload="metadata" aria-label="${escape(label)}" src="${url}"></video>`
+      : `<a href="${url}"><img src="${url}" alt="${escape(label)}" loading="lazy" decoding="async"></a>`;
+  }
+
+  function projectDetail(project, extras) {
+    const gallery = extras.media.length ? `<section aria-labelledby="project-media"><h2 id="project-media">Hình ảnh và video</h2><div class="detail-gallery">${extras.media.map((item, index) => `<figure>${mediaItem(item, `${project.title} · ${item.kind === 'video' ? 'Video' : 'Ảnh'} ${index + 1}`)}</figure>`).join('')}</div></section>` : '';
+    return page(`${project.title} | CÔNG TY TỰ ĐỘNG HÓA HMT`, `<main id="main" class="wrap project-detail">
+<a class="action light" href="/#cong-trinh">Tất cả công trình</a><p class="tag">${escape(project.category)}</p><h1>${escape(project.title)}</h1><p class="lead">${escape(project.summary)}</p>
+<figure class="detail-cover"><a href="${escape(project.image)}"><img src="${escape(project.image)}" alt="${escape(project.alt)}"></a></figure>
+${extras.description ? `<section aria-labelledby="project-description"><h2 id="project-description">Chi tiết công trình</h2><p class="detail-description">${escape(extras.description)}</p></section>` : ''}${gallery}
+</main>`);
+  }
   function homepage(entries) {
     return page('CÔNG TY TỰ ĐỘNG HÓA HMT | Sửa chữa tủ điện, lập trình PLC, HMI và SCADA',`<main id="main">
 <section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><p class="eyebrow">Dịch vụ kỹ thuật cho nhà máy</p><h1>Tự động hóa<br><em>công nghiệp</em></h1><p class="lead">Sửa chữa tủ điện và lập trình PLC, HMI, SCADA cho nhà máy và xưởng sản xuất.</p><div class="actions">${call('primary')}${zalo('secondary')}</div><p class="locality">${icon('pin')}<span>Hóc Môn · Vĩnh Lộc · Đức Hòa</span></p></div><figure class="hero-figure"><img src="/media/tu-siemens.jpg" width="1088" height="1450" fetchpriority="high" alt="Bên trong tủ điện công nghiệp có PLC Siemens và các dãy cầu đấu"><figcaption>Tủ điều khiển công nghiệp</figcaption></figure></div></section>
 <section class="section" id="dich-vu"><div class="wrap"><div class="section-heading"><h2>Dịch vụ kỹ thuật</h2><p>Chọn hạng mục anh cần hỗ trợ, từ xử lý sự cố tại tủ điện đến giám sát hệ thống.</p></div><div class="services">${services.map(([name,desc,mark])=>`<article class="service">${icon(mark)}<h3>${name}</h3><p>${desc}</p></article>`).join('')}</div></div></section>
-<section class="work section" id="cong-trinh"><div class="wrap"><div class="section-heading"><h2>Hình ảnh công trình</h2><p>Tủ điều khiển, PLC và giao diện vận hành tại hiện trường.</p></div>${entries.length?`<div class="projects">${entries.map(item=>`<article class="project"><img src="${escape(item.image)}" alt="${escape(item.alt)}" width="640" height="480" loading="lazy" decoding="async"><div class="caption"><span class="tag">${escape(item.category)}</span><h3>${escape(item.title)}</h3><p>${escape(item.summary)}</p></div></article>`).join('')}</div>`:'<p>Hình ảnh công trình đang được cập nhật.</p>'}</div></section>
+<section class="work section" id="cong-trinh"><div class="wrap"><div class="section-heading"><h2>Hình ảnh công trình</h2><p>Tủ điều khiển, PLC và giao diện vận hành tại hiện trường.</p></div>${entries.length?`<div class="projects">${entries.map(item=>`<article class="project"><a class="project-link" href="/cong-trinh/${encodeURIComponent(item.id)}"><img src="${escape(item.image)}" alt="${escape(item.alt)}" width="640" height="480" loading="lazy" decoding="async"><div class="caption"><span class="tag">${escape(item.category)}</span><h3>${escape(item.title)}</h3><p>${escape(item.summary)}</p><span class="project-more">Xem chi tiết</span></div></a></article>`).join('')}</div>`:'<p>Hình ảnh công trình đang được cập nhật.</p>'}</div></section>
 <section class="contact section" id="lien-he"><div class="wrap contact-row"><div><h2>Trao đổi yêu cầu kỹ thuật</h2><p>Gửi ảnh tủ điện, mã thiết bị và mô tả sự cố qua Zalo để HMT nắm yêu cầu.</p></div><div class="actions">${call('primary')}${zalo('secondary')}</div></div></section>
 </main>`);
   }
@@ -165,24 +198,89 @@ function siteWorker(assets) {
   function adminList(entries, saved) {
     return adminPage('Quản lý công trình',`${saved?'<p class="notice" role="status">Đã lưu công trình.</p>':''}<p>Thêm ảnh và mô tả, hoặc chỉnh lại thứ tự hiển thị trên trang khách hàng.</p><div class="actions"><a class="action dark" href="/admin/new">Thêm công trình</a><a class="action light" href="/#cong-trinh">Xem trang khách hàng</a><form method="post" action="/admin/logout"><button class="action light" type="submit">Đăng xuất</button></form></div><div class="admin-list">${entries.map(p=>`<article class="admin-row"><img src="${escape(p.image)}" alt="" width="72" height="56"><div><strong>${escape(p.title)}</strong><small>${escape(p.category)} · ${p.published?'Đang hiển thị':'Bản nháp'} · Thứ tự ${p.position}</small></div><a class="action light" href="/admin/edit/${encodeURIComponent(p.id)}" aria-label="Chỉnh sửa ${escape(p.title)}">Chỉnh sửa</a></article>`).join('')}</div>`);
   }
-  function form(item, existing, error = '', image = '') {
-    return adminPage(existing?'Chỉnh sửa công trình':'Thêm công trình',`<p><a href="/admin">Quay về danh sách</a></p>${error?`<p class="notice error" role="alert">${escape(error)}</p>`:''}
+  const editPath = id => `/admin/edit/${encodeURIComponent(id)}`;
+  const mediaLimit = 32 * 1024 * 1024;
+
+  function attachmentForm(id, media) {
+    return `<section id="tep-cong-trinh" class="admin-attachments"><h2>Ảnh và video bổ sung</h2>
+<form class="form" method="post" enctype="multipart/form-data" action="${editPath(id)}/media">
+<label>Chọn ảnh và video<input type="file" name="media" accept="image/jpeg,image/png,image/webp,video/mp4" multiple required><small>Chọn tối đa 8 tệp mỗi lượt, tổng tối đa 32 MB. JPG, PNG hoặc WebP tối đa 4 MB mỗi ảnh. MP4 tối đa 24 MB mỗi video.</small></label>
+<div class="actions"><button class="action dark" type="submit">Tải tệp lên</button></div></form>
+${media.length ? `<div class="detail-gallery">${media.map((item, index) => `<figure>${mediaItem(item, `Tệp công trình ${index + 1}`)}<form method="post" action="${editPath(id)}/media/${encodeURIComponent(item.media_key)}"><button class="action light" type="submit">Gỡ ${item.kind === 'video' ? 'video' : 'ảnh'} ${index + 1}</button></form></figure>`).join('')}</div>` : ''}</section>`;
+  }
+
+  function form(item, existing, error = '', image = '', media = [], saved = '') {
+    return adminPage(existing?'Chỉnh sửa công trình':'Thêm công trình',`<p><a href="/admin">Quay về danh sách</a></p>${saved?`<p class="notice" role="status">${escape(saved)}</p>`:''}${error?`<p class="notice error" role="alert">${escape(error)}</p>`:''}
 <form class="form" method="post" enctype="multipart/form-data" action="${existing?`/admin/edit/${encodeURIComponent(item.id)}`:'/admin/new'}">
 <label>Tên công trình<input name="title" required maxlength="110" value="${escape(item.title)}"></label>
 <label>Dịch vụ<select name="category">${categories.map(name=>`<option${name===item.category?' selected':''}>${escape(name)}</option>`).join('')}</select></label>
-<label>Mô tả<textarea name="summary" required maxlength="550">${escape(item.summary)}</textarea><small>Nêu yêu cầu, phần việc đã thực hiện và kết quả nếu đã xác nhận.</small></label>
+<label>Mô tả ngắn<textarea name="summary" required maxlength="550">${escape(item.summary)}</textarea></label>
+<label>Chi tiết công trình<textarea name="description" maxlength="8000" rows="7">${escape(item.description)}</textarea><small>Nêu hiện trạng, phần việc đã thực hiện và kết quả nếu đã xác nhận.</small></label>
 ${image?`<img class="admin-preview" src="${escape(image)}" alt="Ảnh hiện tại">`:''}
 <label>${existing?'Thay ảnh':'Ảnh công trình'}<input name="image" type="file" accept="image/jpeg,image/png,image/webp"${existing?'':' required'}><small>JPG, PNG hoặc WebP. Tối đa 4 MB.</small></label>
 <label>Mô tả ảnh cho người dùng trình đọc màn hình<input name="alt" maxlength="160" value="${escape(item.alt)}"></label>
 <label>Thứ tự hiển thị<input type="number" name="position" min="1" max="999" step="1" required value="${escape(item.position)}"><small>Số nhỏ xuất hiện trước.</small></label>
 <label class="check"><input name="published" type="checkbox" ${item.published?'checked':''}> Hiển thị trên website</label>
-<div class="actions"><button class="action dark" type="submit">Lưu công trình</button><a class="action light" href="/admin">Hủy</a></div></form>`,error?400:200);
+<div class="actions"><button class="action dark" type="submit">Lưu công trình</button><a class="action light" href="/admin">Hủy</a></div></form>${existing?attachmentForm(item.id,media):'<p>Lưu công trình để tải thêm ảnh và video.</p>'}`,error?400:200);
   }
   function fileType(bytes) {
     if (bytes.length >= 8 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255) return ['jpg','image/jpeg'];
     if (bytes.length >= 8 && '137,80,78,71,13,10,26,10'===bytes.slice(0,8).join(',')) return ['png','image/png'];
     if (bytes.length >= 16 && String.fromCharCode(...bytes.slice(0,4))==='RIFF' && String.fromCharCode(...bytes.slice(8,12))==='WEBP') return ['webp','image/webp'];
     return null;
+  }
+
+  function redirect(location) {
+    return new Response(null, {status:303, headers:{Location:location,'Cache-Control':'no-store'}});
+  }
+
+  async function editAttachments(req, url, env, id, key) {
+    if (req.method !== 'POST') return noStore(405, 'Phương thức không được hỗ trợ.');
+    if (req.headers.get('Origin') !== url.origin) return noStore(403, 'Yêu cầu không hợp lệ.');
+    const project = await findProject(env.DB, id);
+    if (!project) return failure('Không tìm thấy công trình.');
+    const back = editPath(id) + '?media=1#tep-cong-trinh';
+    if (key) {
+      const removed = await env.DB.prepare('DELETE FROM project_media WHERE project_id=? AND media_key=? RETURNING media_key').bind(id,key).first();
+      if (!removed) return redirect(back);
+      await env.MEDIA.delete(key).catch(error => console.error('Unable to remove project media', error));
+      return redirect(back);
+    }
+
+    const reject = async message => {
+      const extras = await projectExtras(env.DB, id);
+      return form({...project, description:extras.description}, true, message, project.image, extras.media);
+    };
+    if (Number(req.headers.get('Content-Length')) > mediaLimit + 65_536) return reject('Tổng dung lượng mỗi lượt tải tối đa 32 MB.');
+    let payload;
+    try { payload = await req.formData(); } catch { return reject('Vui lòng chọn lại tệp cần tải.'); }
+    const files = payload.getAll('media').filter(file => typeof file !== 'string' && file.size > 0);
+    if (!files.length || files.length > 8 || files.reduce((size, file) => size + file.size, 0) > mediaLimit) return reject('Mỗi lượt tải cần từ 1 đến 8 tệp, tổng tối đa 32 MB.');
+    const attachments = [];
+    for (const file of files) {
+      const header = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+      const isMp4 = header.length >= 12 && String.fromCharCode(...header.slice(4, 8)) === 'ftyp' && file.type === 'video/mp4';
+      const type = isMp4 ? ['mp4', 'video/mp4'] : fileType(header);
+      if (!type || file.type !== type[1]) return reject('Vui lòng chọn ảnh JPG, PNG, WebP hoặc video MP4 hợp lệ.');
+      const maxMb = isMp4 ? 24 : 4;
+      if (file.size > maxMb * 1024 * 1024) return reject(`Mỗi ${isMp4 ? 'video' : 'ảnh'} có dung lượng tối đa ${maxMb} MB.`);
+      attachments.push({file, key:`${crypto.randomUUID()}.${type[0]}`, contentType:type[1], kind:isMp4 ? 'video' : 'image'});
+    }
+
+    const uploaded = [];
+    try {
+      for (const attachment of attachments) {
+        const bytes = new Uint8Array(await attachment.file.arrayBuffer());
+        await env.MEDIA.put(attachment.key, bytes, {httpMetadata:{contentType:attachment.contentType}});
+        uploaded.push(attachment.key);
+      }
+      const addedAt = Date.now();
+      await env.DB.batch(attachments.map((attachment, index) => env.DB.prepare('INSERT INTO project_media (media_key,project_id,kind,added_at) VALUES (?,?,?,?)').bind(attachment.key,id,attachment.kind,addedAt + index)));
+    } catch (error) {
+      await Promise.allSettled(uploaded.map(key => env.MEDIA.delete(key)));
+      throw error;
+    }
+    return redirect(back);
   }
   async function handleAdmin(req,url,env) {
     if (['/admin/login', '/admin/logout', '/admin/setup'].includes(url.pathname)) return handleAuth(req, url, env);
@@ -191,21 +289,30 @@ ${image?`<img class="admin-preview" src="${escape(image)}" alt="Ảnh hiện t�
       return loginPage(Boolean(await credential(env)));
     }
     if (url.pathname === '/admin' && req.method==='GET') return adminList(await list(env.DB),url.searchParams.get('saved')==='1');
+    const attachments = /^\/admin\/edit\/([a-z0-9-]{1,64})\/media(?:\/([a-f0-9-]{36}\.(?:jpg|png|webp|mp4)))?$/.exec(url.pathname);
+    if (attachments) return editAttachments(req, url, env, attachments[1], attachments[2]);
     const edit = /^\/admin\/edit\/([a-z0-9-]{1,64})$/.exec(url.pathname);
     if (!edit && url.pathname!=='/admin/new') return failure('Không tìm thấy trang.');
-    const records = await list(env.DB);
-    const original = edit ? records.find(p=>p.id===edit[1]) : null;
+    const original = edit ? await findProject(env.DB, edit[1]) : null;
     if(edit && !original) return failure('Không tìm thấy công trình.');
-    if(req.method==='GET') return form(original??{category:categories[0],position:Math.min(999,Math.max(0,...records.map(p=>p.position))+1),published:1},Boolean(edit),'',original?.image);
+    if(req.method==='GET') {
+      if (original) {
+        const extras = await projectExtras(env.DB, original.id);
+        const saved = url.searchParams.has('media') ? 'Đã cập nhật ảnh và video.' : url.searchParams.has('saved') ? 'Đã lưu công trình.' : '';
+        return form({...original, description:extras.description}, true, '', original.image, extras.media, saved);
+      }
+      const records = await list(env.DB);
+      return form({category:categories[0],position:Math.min(999,Math.max(0,...records.map(p=>p.position))+1),published:1},false);
+    }
     if(req.method!=='POST') return new Response(null,{status:405});
     if(req.headers.get('Origin')!==url.origin) return new Response('Yêu cầu không hợp lệ.',{status:403});
     if(Number(req.headers.get('Content-Length'))>4_300_000) return adminPage('Tệp quá lớn','<p>Vui lòng chọn ảnh dung lượng tối đa 4 MB.</p><p><a href="/admin">Về danh sách</a></p>',413);
     let payload;
     try { payload = await req.formData(); } catch { return new Response('Dữ liệu biểu mẫu không hợp lệ.',{status:400}); }
     const field = name => String(payload.get(name)??'').trim();
-    const item={id:original?.id??crypto.randomUUID(),title:field('title'),category:field('category'),summary:field('summary'),alt:field('alt'),image:original?.image??'',position:Number(field('position')),published:payload.get('published')==='on'?1:0};
-    const reject = error => form(item,Boolean(edit),error,original?.image);
-    if (!item.title || item.title.length>110 || !item.summary || item.summary.length>550 || item.alt.length>160 || !categories.includes(item.category) || !Number.isInteger(item.position) || item.position<1 || item.position>999) return reject('Vui lòng kiểm tra tên, mô tả, dịch vụ và thứ tự.');
+    const item={id:original?.id??crypto.randomUUID(),title:field('title'),category:field('category'),summary:field('summary'),description:field('description'),alt:field('alt'),image:original?.image??'',position:Number(field('position')),published:payload.get('published')==='on'?1:0};
+    const reject = async error => form(item,Boolean(edit),error,original?.image,original ? (await projectExtras(env.DB, original.id)).media : []);
+    if (!item.title || item.title.length>110 || !item.summary || item.summary.length>550 || item.description.length>8000 || item.alt.length>160 || !categories.includes(item.category) || !Number.isInteger(item.position) || item.position<1 || item.position>999) return reject('Vui lòng kiểm tra tên, mô tả, dịch vụ và thứ tự.');
     const file=payload.get('image');
     let uploadedKey;
     if (file && typeof file==='object' && file.size>0) {
@@ -219,13 +326,54 @@ ${image?`<img class="admin-preview" src="${escape(image)}" alt="Ảnh hiện t�
     }
     if(!item.image)return reject('Vui lòng chọn ảnh công trình.');
     try {
-      await env.DB.prepare('INSERT INTO projects (id,title,category,summary,image,alt,published,position) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,category=excluded.category,summary=excluded.summary,image=excluded.image,alt=excluded.alt,published=excluded.published,position=excluded.position')
-        .bind(item.id,item.title,item.category,item.summary,item.image,item.alt||item.title,item.published,item.position).run();
+      const updateProject = env.DB.prepare('INSERT INTO projects (id,title,category,summary,image,alt,published,position) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,category=excluded.category,summary=excluded.summary,image=excluded.image,alt=excluded.alt,published=excluded.published,position=excluded.position')
+        .bind(item.id,item.title,item.category,item.summary,item.image,item.alt||item.title,item.published,item.position);
+      if (payload.has('description')) {
+        const updateDetails = env.DB.prepare('INSERT INTO project_details (project_id,description) VALUES (?,?) ON CONFLICT(project_id) DO UPDATE SET description=excluded.description').bind(item.id,item.description);
+        await env.DB.batch([updateProject, updateDetails]);
+      } else {
+        await updateProject.run();
+      }
     } catch(error) {
       if(uploadedKey) await env.MEDIA.delete(uploadedKey).catch(()=>{});
       throw error;
     }
-    return new Response(null,{status:303,headers:{Location:'/admin?saved=1','Cache-Control':'no-store'}});
+    return redirect(`${editPath(item.id)}?saved=1${original ? '' : '#tep-cong-trinh'}`);
+  }
+
+  async function uploadedMedia(req, env, key) {
+    const [cover, attachment] = await Promise.all([
+      env.DB.prepare('SELECT published FROM projects WHERE image=? LIMIT 1').bind('/uploads/' + key).first(),
+      env.DB.prepare('SELECT project_id FROM project_media WHERE media_key=?').bind(key).first()
+    ]);
+    if (!cover && !attachment) return failure('Không tìm thấy tệp.');
+    const visible = cover?.published || attachment && (await findProject(env.DB, attachment.project_id))?.published;
+    if (!visible && !await adminUser(req,env)) return failure('Không tìm thấy tệp.');
+    const headers = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+    let range;
+    let contentRange;
+    if (key.endsWith('.mp4')) {
+      headers['Accept-Ranges'] = 'bytes';
+      const requested = req.headers.get('Range');
+      if (requested && req.method === 'GET') {
+        const object = await env.MEDIA.head(key);
+        if (!object) return failure('Không tìm thấy tệp.');
+        const match = /^bytes=(\d*)-(\d*)$/.exec(requested);
+        const start = match && (match[1] ? Number(match[1]) : Math.max(0, object.size - Number(match[2])));
+        const end = match && (match[1] && match[2] ? Math.min(object.size - 1, Number(match[2])) : object.size - 1);
+        if (!match || !Number.isSafeInteger(start) || start > end || start >= object.size) {
+          return new Response(null, {status:416, headers:{...headers,'Content-Range':`bytes */${object.size}`}});
+        }
+        range = {offset:start, length:end - start + 1};
+        contentRange = `bytes ${start}-${end}/${object.size}`;
+      }
+    }
+    const file = req.method === 'HEAD' ? await env.MEDIA.head(key) : await env.MEDIA.get(key, range ? {range} : undefined);
+    if (!file) return failure('Không tìm thấy tệp.');
+    headers['Content-Type'] = file.httpMetadata?.contentType ?? 'application/octet-stream';
+    headers['Content-Length'] = String(range?.length ?? file.size);
+    if (contentRange) headers['Content-Range'] = contentRange;
+    return new Response(req.method === 'HEAD' ? null : file.body,{status:range ? 206 : 200,headers});
   }
   return {async fetch(req,env) {
     const url=new URL(req.url);
@@ -234,21 +382,21 @@ ${image?`<img class="admin-preview" src="${escape(image)}" alt="Ảnh hiện t�
       if(req.method!=='GET' && req.method!=='HEAD')return new Response(null,{status:405});
       if(url.pathname==='/public-projects.json') {
         const entries=(await list(env.DB)).filter(p=>p.published);
-        return Response.json(entries.map(({title,category,summary,image,alt})=>({title,category,summary,image,alt})),{
+        return Response.json(entries.map(({id,title,category,summary,image,alt})=>({url:'/cong-trinh/' + encodeURIComponent(id),title,category,summary,image,alt})),{
           headers:{'Access-Control-Allow-Origin':pagesOrigin,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}
         });
       }
       if(url.pathname==='/') return homepage((await list(env.DB)).filter(p=>p.published));
+      const detail = /^\/cong-trinh\/([a-z0-9-]{1,64})\/?$/.exec(url.pathname);
+      if (detail) {
+        const project = await findProject(env.DB, detail[1]);
+        if (!project?.published) return failure('Không tìm thấy công trình.');
+        return projectDetail(project, await projectExtras(env.DB, project.id));
+      }
       const asset=assets[url.pathname];
       if(asset) return new Response(Uint8Array.from(atob(asset[1]),c=>c.charCodeAt(0)),{headers:{'Content-Type':asset[0],'Cache-Control':'public,max-age=3600','X-Content-Type-Options':'nosniff'}});
-      const uploaded=/^\/uploads\/([a-f0-9-]{36}\.(?:jpg|png|webp))$/.exec(url.pathname);
-      if(uploaded) {
-        const visible=await env.DB.prepare('SELECT id FROM projects WHERE image=? AND published=1 LIMIT 1').bind(url.pathname).first();
-        if (!visible && !await adminUser(req,env)) return failure('Không tìm thấy ảnh.');
-        const file=await env.MEDIA.get(uploaded[1]);
-        if(!file)return failure('Không tìm thấy ảnh.');
-        return new Response(file.body,{headers:{'Content-Type':file.httpMetadata.contentType,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
-      }
+      const uploaded=/^\/uploads\/([a-f0-9-]{36}\.(?:jpg|png|webp|mp4))$/.exec(url.pathname);
+      if (uploaded) return await uploadedMedia(req, env, uploaded[1]);
       return failure('Không tìm thấy trang.');
     } catch (error) {
       console.error('HMT request failed',error);

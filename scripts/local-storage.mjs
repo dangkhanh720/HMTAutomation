@@ -8,23 +8,41 @@ export async function localBindings(folder) {
   const sqlite = new DatabaseSync(join(folder, 'projects.sqlite'));
   sqlite.exec(await readFile('drizzle/0000_projects.sql', 'utf8'));
   sqlite.exec(await readFile('drizzle/0001_admin.sql', 'utf8'));
+  sqlite.exec(await readFile('drizzle/0002_project_media.sql', 'utf8'));
   const DB = {
     prepare(sql) {
       const statement = sqlite.prepare(sql);
       const bind = (...args) => ({
         all: async () => ({ results: statement.all(...args) }),
         first: async () => statement.get(...args),
-        run: async () => statement.run(...args)
+        run: () => statement.run(...args)
       });
       return { ...bind(), bind };
-    }
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {
+        const results = statements.map(statement => statement.run());
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
   };
   const MEDIA = {
     async put(key, bytes) { await writeFile(join(mediaDir, key), bytes); },
-    async get(key) {
+    async head(key) {
+      const file = await this.get(key);
+      return file && {size: file.size, httpMetadata: file.httpMetadata};
+    },
+    async get(key, {range} = {}) {
       try {
-        const contentType = key.endsWith('.jpg') ? 'image/jpeg' : 'image/' + key.split('.').pop();
-        return { body: await readFile(join(mediaDir, key)), httpMetadata: { contentType } };
+        const extension = key.split('.').pop();
+        const contentType = extension === 'mp4' ? 'video/mp4' : 'image/' + (extension === 'jpg' ? 'jpeg' : extension);
+        const bytes = await readFile(join(mediaDir, key));
+        return { body: range ? bytes.subarray(range.offset, range.offset + range.length) : bytes, size: bytes.length, httpMetadata: { contentType } };
       } catch (error) {
         if (error.code === 'ENOENT') return null;
         throw error;
